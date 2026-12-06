@@ -10,6 +10,9 @@ import requests
 from google import genai
 from google.genai import types
 
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 CLOUDINARY_URL = os.getenv("CLOUDINARY_URL", "").strip()
 GEMINI_MODEL = "gemini-3.8-flash"
@@ -43,7 +46,6 @@ def _extract_text(response: Any) -> str:
             if collected:
                 return "\n".join(collected).strip()
 
-    # Final fallback: string representation
     if response is not None:
         return str(response).strip()
     return ""
@@ -75,27 +77,70 @@ def upload_to_cloudinary(file_bytes: bytes, filename: str, mime: str = "image/jp
     return j.get("secure_url")
 
 
+def _call_groq_sync(prompt: str, max_output_tokens: int = 1024) -> str:
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY not configured")
+
+    resp = requests.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": GROQ_MODEL,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "You are EcoBot, a helpful environmental and sustainability assistant for GreenWise AI.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": max_output_tokens,
+            "temperature": 0.7,
+        },
+        timeout=30,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"Groq API error {resp.status_code}: {resp.text}")
+
+    data = resp.json()
+    choices = data.get("choices") or []
+    if not choices:
+        raise RuntimeError("Groq returned no choices")
+
+    content = (choices[0].get("message") or {}).get("content", "")
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("Groq returned empty output")
+    return content.strip()
+
+
 async def generate_text(prompt: str, max_output_tokens: int = 1024) -> str:
-    client = _get_client()
-
-    def _call_sync() -> str:
-        response = client.models.generate_content(
-            model=GEMINI_MODEL,
-            contents=prompt,
-            config={
-                "max_output_tokens": max_output_tokens,
-            },
-        )
-        text = _extract_text(response)
-        if not text:
-            raise RuntimeError("Gemini returned empty output")
-        return text
-
     try:
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(None, _call_sync)
+        if GROQ_API_KEY:
+            return await loop.run_in_executor(
+                None, lambda: _call_groq_sync(prompt, max_output_tokens)
+            )
+
+        client = _get_client()
+
+        def _call_gemini_sync() -> str:
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=prompt,
+                config={
+                    "max_output_tokens": max_output_tokens,
+                },
+            )
+            text = _extract_text(response)
+            if not text:
+                raise RuntimeError("Gemini returned empty output")
+            return text
+
+        return await loop.run_in_executor(None, _call_gemini_sync)
     except Exception as exc:
-        raise RuntimeError(f"Gemini text generation failed: {exc}") from exc
+        raise RuntimeError(f"Text generation failed: {exc}") from exc
 
 
 async def classify_image(image_url: str) -> Dict[str, Any]:
@@ -176,7 +221,6 @@ RULES:
     or explanations outside the JSON object.
 """
 
-
     def _call_sync() -> Dict[str, Any]:
         response = client.models.generate_content(
             model=GEMINI_MODEL,
@@ -237,8 +281,6 @@ RULES:
         except (TypeError, ValueError):
             confidence = 0.0
 
-        # Gemini supplies a probability from 0 to 1.
-        # The frontend expects a percentage from 0 to 100.
         if 0 <= confidence <= 1:
             confidence *= 100
 
@@ -284,3 +326,4 @@ RULES:
         return await loop.run_in_executor(None, _call_sync)
     except Exception as exc:
         raise RuntimeError(f"Gemini image classification failed: {exc}") from exc
+    
