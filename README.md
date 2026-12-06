@@ -189,7 +189,7 @@ Create `.env.local` in the root directory and `backend/.env` inside the `backend
 ## 🌐 Deployment
 
 ### Frontend — Vercel
-- **Live URL:** [https://v0-greenwise-ai-app.vercel.app](https://v0-greenwise-ai-app.vercel.app)
+- **Live URL:** [https://greenwise-ai-app.vercel.app]
 - **Build Command:** `npm run build`
 - **Node Version:** `18+`
 - Configure `NEXT_PUBLIC_BACKEND_URL` and frontend environment variables in the Vercel dashboard.
@@ -248,7 +248,7 @@ This project is licensed under the **MIT License** — see the `LICENSE` file fo
 - **Author:** Sai Teja Kavuru
 - **GitHub:** [@saiteja-kavuru](https://github.com/saiteja-kavuru)
 - **Repository:** [saiteja-kavuru/GreenWise-AI](https://github.com/saiteja-kavuru/GreenWise-AI)
-- **Live Demo:** [https://v0-greenwise-ai-app.vercel.app](https://v0-greenwise-ai-app.vercel.app)
+- **Live Demo:** (https://greenwise-ai-app.vercel.app)
 
 ---
 
